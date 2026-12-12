@@ -1,0 +1,78 @@
+================================================================
+ ISTA+ 4.32.x  一键许可补丁   使用说明
+================================================================
+
+一、包内文件（两个都必须在一起，别改名）
+  ISTA_一键补丁.cmd     ← 双击这个
+  ISTA_patch.ps1        ← 补丁引擎（内嵌 dnlib，MIT 协议，不联网）
+  使用说明.txt          ← 本文件
+
+二、三步用法
+  1) 用 7-Zip 把 ISTA-D 4.32.15.7z 完整解压，例如 D:\ISTA\Rheingold，
+     确认存在 ...\Rheingold\TesterGUI\bin\Release\ISTAGUI.exe
+  2) 关掉所有 ISTA 窗口。
+  3) 双击 ISTA_一键补丁.cmd
+     - 屏幕上会先打印风险说明，看完输入 YES 回车才动手；
+     - 然后自动找 ISTA 目录、打补丁、生成回滚脚本；
+     - 看到「已打补丁: 22 个文件；失败: 0 个」就成功了。
+
+  常用参数（在命令行里用，双击时不用管）：
+     ISTA_一键补丁.cmd -y                        跳过确认，直接执行
+     ISTA_一键补丁.cmd "E:\ISTA\Rheingold"       手动指定 ISTA 根目录
+     ISTA_一键补丁.cmd -y "E:\ISTA\Rheingold"    两者一起用
+
+三、它到底改了什么
+  1) 22 个 .NET 程序集（dll/exe）里的许可证判定：
+       LicenseStatusChecker.Check(LicenseInfo)
+       LicenseStatusChecker.IsLicenseValid(LicenseInfo, bool)
+       LicenseStatusChecker.IsValidToyotaLicense()
+     → IL 改成恒返回 VALID，等于跳过 hardwareId 硬件指纹、RSA 签名、有效期。
+       于是安装包自带的 offline 授权（Expiration 2050-01-01，品牌 *）生效。
+  2) RheingoldCoreFramework.dll 里的
+       VerifyAssemblyHelper.VerifyStrongName(Type, bool)
+       VerifyAssemblyHelper.VerifyStrongName(string, bool)
+     → IL 改成恒返回 true，跳过 ISTAGUI.exe 自身的 MD5 防篡改校验。
+       注意：第 1 步必然改动 exe/dll 的哈希，没有第 2 步 ISTA 会直接
+       报 "Assembly signature of cannot be verified" 退出。
+  3) 每个被改文件改之前，原样备份成 同目录 文件名.orig（已存在则不覆盖）。
+
+  不会做的事：
+    - 不联网、不下载任何东西（dnlib 已压缩内嵌在 ps1 里）；
+    - 不写注册表、不碰 SQLite 数据库、不装服务、不留后台进程；
+    - 不修改 License.xml（保留安装包自带的授权文件）。
+
+四、怎么确认成功
+  启动 ISTAGUI.exe 后：
+    - 不再弹 "License warning! ... not activated yet or has expired"；
+    - Logs\*_BMW_ISTA.log 里出现：
+        ... ISTA Activation succeeded
+        ... Dealer data loaded from LicenseManager: DealerPartnerNumber:32395 ...
+
+五、怎么回滚
+  打补丁时会在 TesterGUI\bin\Release 下生成 restore_ista_original.cmd，
+  双击它即可把 22 个文件还原（会先自动结束 ISTA 进程）。
+
+六、常见问题
+  Q: 提示「拒绝访问」/ 写入失败
+  A: 右键 ISTA_一键补丁.cmd → 以管理员身份运行。
+     或者文件被占用：关掉所有 ISTA 窗口（含托盘 IstaServicesHost）再跑。
+
+  Q: 提示「找不到 ISTA 安装目录」
+  A: 加参数指定，例如： ISTA_一键补丁.cmd "D:\ISTA\Rheingold"
+     也可以先 set ISTA_ROOT=D:\ISTA\Rheingold 再运行。
+
+  Q: 重复运行会怎样
+  A: 幂等。已经打过补丁的文件会被跳过，报「没有需要修改的文件」。
+
+  Q: 以后升级或重新解压 ISTA
+  A: 补丁会被覆盖，重新跑一次本脚本即可。
+
+  Q: 脚本会不会破坏其他东西
+  A: 只改上面列出的那些方法和那 22 个文件，其余一律不动；
+     出问题用 restore_ista_original.cmd 一键还原。
+
+七、风险提示（再强调一次）
+  - 被改文件的强名称签名会失效、MD5 变化：本机全信任加载不受影响，
+    但任何按哈希/签名做完整性校验的工具（含 ISTA 自身的部分自检）可能报异常。
+  - 只解锁许可证判定，不改产品功能；诊断 / 编程 / 刷写车辆的实际风险
+    由操作者自行承担。
